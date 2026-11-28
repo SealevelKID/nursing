@@ -73,6 +73,122 @@ h1 {
     max-width: 800px; /* 放寬為 800px */
 }
 
+/* =========================================
+   【新增】：文字搜尋框與範圍切換樣式
+   ========================================= */
+.search-container {
+    max-width: 800px;
+    margin: 0 auto 12px auto;
+}
+
+.search-input-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.search-icon {
+    position: absolute;
+    left: 16px;
+    color: var(--primary-color);
+    font-size: 20px;
+    pointer-events: none;
+}
+
+.search-input {
+    width: 100%;
+    height: 54px;
+    padding: 0 48px;
+    font-size: 20px;
+    border: 2px solid var(--primary-color);
+    border-radius: 12px;
+    background-color: #ffffff;
+    color: var(--text-color);
+    outline: none;
+    transition: box-shadow 0.2s;
+}
+
+.search-input:focus {
+    box-shadow: 0 0 0 3px rgba(0, 80, 136, 0.18);
+}
+
+.clear-search-btn {
+    position: absolute;
+    right: 10px;
+    width: 36px;
+    height: 36px;
+    border: none;
+    background: #eeeeee;
+    color: #555555;
+    border-radius: 50%;
+    font-size: 18px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s;
+}
+
+.clear-search-btn:hover {
+    background: #dddddd;
+}
+
+.search-options {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.search-option-group {
+    display: inline-flex;
+    gap: 6px;
+}
+
+.search-opt-btn {
+    padding: 8px 16px;
+    border-radius: 20px;
+    border: 1.5px solid #cccccc;
+    background: #ffffff;
+    color: #555555;
+    font-size: 17px;
+    font-weight: bold;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.2s;
+}
+
+.search-opt-btn.active {
+    background: var(--primary-color);
+    color: #ffffff;
+    border-color: var(--primary-color);
+}
+
+.search-divider {
+    color: #cccccc;
+    font-size: 18px;
+    user-select: none;
+}
+
+/* 查無精準地址、自動退回相似路名時的提示條 */
+.search-fallback-notice {
+    background-color: #eef5fc;
+    color: #1f5382;
+    border: 1px solid #c6def5;
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin-bottom: 14px;
+    font-size: 16px;
+    font-weight: bold;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    line-height: 1.4;
+}
+
 .bed-type-filters {
     display: flex;
     flex-wrap: wrap;  /* 關鍵修改：取代 overflow-x，讓按鈕空間不夠時自動折行，徹底消滅滑桿 */
@@ -273,8 +389,13 @@ h1 {
     margin-right: 10px;
     flex-shrink: 0;
 }
-.badge-gov { background-color: #4a90e2; }        /* 公立：信賴藍 */
-.badge-private { background-color: #f5a623; }    /* 私立：活力橘 */
+/* 【修改】：統一五種機構屬性圓形徽章色系（明度均衡、白字清晰） */
+.badge-gov { background-color: #3f7ec2; }            /* 公立：沈穩藍 */
+.badge-public-private { background-color: #c99a1e; } /* 公設民營：暖芥末黃 */
+.badge-foundation { background-color: #4a9d6e; }     /* 財團法人：溫潤綠 */
+.badge-affiliated { background-color: #8b6bb5; }     /* 財團法人附設：柔和紫 */
+.badge-private { background-color: #de6e3b; }        /* 免辦財團法人/私立：暖陶橘 */
+.badge-default { background-color: #8c96a0; }        /* 其他：中性灰 */
 
 .home-name {
     display: flex;
@@ -565,6 +686,126 @@ h1 {
     color: var(--accent-color); /* 滑鼠移過去變色 */
 }
 
+/* =========================================
+   【新增】：左上角圖式說明按鈕與彈窗樣式
+   ========================================= */
+.legend-icon-btn {
+    position: absolute;
+    left: 0;
+    bottom: 2px;
+    background-color: #eaf2f8;
+    color: var(--primary-color);
+    border: 1.5px solid #c5dcf0;
+    border-radius: 10px;
+    padding: 6px 12px;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+    transition: background-color 0.2s, border-color 0.2s;
+}
+
+.legend-icon-btn:hover {
+    background-color: #d7e8f6;
+    border-color: var(--primary-color);
+}
+
+/* 說明彈窗：參考存股小幫手寬度與內部捲動設計 */
+.legend-modal-content {
+    position: relative;
+    max-width: 560px;
+    width: 92%;
+    max-height: 85vh;
+    padding: 24px 26px;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+}
+
+.modal-close-x {
+    position: absolute;
+    top: 14px;
+    right: 16px;
+    background: none;
+    border: none;
+    font-size: 24px;
+    color: #888888;
+    cursor: pointer;
+    line-height: 1;
+    padding: 4px 8px;
+    border-radius: 6px;
+    transition: background-color 0.2s, color 0.2s;
+}
+
+.modal-close-x:hover {
+    background-color: #f0f0f0;
+    color: #333333;
+}
+
+.legend-title {
+    text-align: center;
+    margin: 0 0 16px 0 !important;
+    font-size: 22px;
+    color: #222222;
+}
+
+.legend-body {
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+.legend-section {
+    margin-bottom: 20px;
+}
+
+.legend-section:last-child {
+    margin-bottom: 4px;
+}
+
+.legend-subtitle {
+    margin: 0 0 12px 0;
+    padding-bottom: 6px;
+    border-bottom: 1.5px solid #e6edf5;
+    color: #2b6cb0;
+    font-size: 18px;
+}
+
+.legend-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.legend-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 16px;
+    line-height: 1.5;
+    color: #333333;
+}
+
+.legend-badge {
+    width: 26px;
+    height: 26px;
+    font-size: 14px;
+    margin-right: 0;
+    margin-top: 1px;
+}
+
+.legend-tag {
+    flex-shrink: 0;
+    font-size: 14px;
+    padding: 2px 10px;
+    margin-top: 1px;
+}
+
 /* 任務二：電腦版五顆按鈕群組，維持水平不換行 */
 .type-group {
     display: flex;
@@ -647,14 +888,30 @@ h1 {
         margin-top: 8px;
     }
     
-    /* 手機版標題框架維持相對定位，方便按鈕靠右對齊 */
+    /* 手機版標題框架維持相對定位，左右對稱留白避免撞到兩側按鈕 */
     .title-wrapper {
         position: relative;
         flex-direction: column;
         gap: 6px;
         width: 100%;
-        padding-right: 50px; /* 右側留白，防止標題或時間撞到政府按鈕 */
+        padding: 0 72px; /* 左右對稱留白，確保標題維持置中 */
         box-sizing: border-box;
+    }
+    .title-wrapper h1 {
+        font-size: 24px; /* 小螢幕稍微收斂字級，避免標題換行 */
+    }
+    .legend-icon-btn {
+        left: 0;
+        top: 0;
+        bottom: auto;
+        padding: 4px 8px;
+        font-size: 14px;
+    }
+    .legend-modal-content {
+        padding: 20px 16px;
+    }
+    .legend-list li {
+        font-size: 15px;
     }
     .time-badge {
         position: static;       /* 解除絕對定位 */
@@ -712,4 +969,22 @@ h1 {
         display: block;  /* 強制換行 */
         margin-top: 6px; /* 與上方的負責人拉開一點間隔 */
     }
-}    
+
+    /* 手機版：文字搜尋列微調 */
+    .search-input {
+        height: 48px;
+        font-size: 17px;
+        padding: 0 44px;
+    }
+    .search-icon {
+        left: 14px;
+        font-size: 18px;
+    }
+    .search-options {
+        gap: 6px;
+    }
+    .search-opt-btn {
+        padding: 6px 12px;
+        font-size: 15px;
+    }
+}
