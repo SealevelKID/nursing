@@ -3,9 +3,101 @@ let allNursingHomes = [];
 let currentType = '全部';
 let showAvailableOnly = false;
 
+// 【新增】：文字搜尋狀態
+let searchKeyword = '';      // 清理後的搜尋關鍵字（忽略所有數字）
+let searchMode = 'name';     // 'name'（名稱）或 'address'（地址）
+let searchScope = 'all';     // 'all'（全臺範圍）或 'city'（縣市範圍）
+let isComposing = false;     // 偵測中文輸入法組字狀態
+
 // 【新增】：分頁狀態與每頁筆數
 let currentPage = 1;
 const itemsPerPage = 10;
+
+// =========================================
+// 【新增】：搜尋文字清理與精簡索引函式
+// =========================================
+function normalizeSearchInput(text) {
+    if (!text) return '';
+    // 統一「台→臺」，並忽略所有半形／全形數字與空白
+    return text.replace(/台/g, '臺').replace(/[0-9０-９\s]/g, '');
+}
+
+function getSearchableName(name) {
+    if (!name) return '';
+    let s = name.replace(/台/g, '臺');
+
+    // 1. 排除各縣市名（含縣立／市立）與臺灣省
+    s = s.replace(/(?:臺北市|新北市|桃園市|臺中市|臺南市|高雄市|基隆市|新竹市|嘉義市|新竹縣|苗栗縣|彰化縣|南投縣|雲林縣|嘉義縣|屏東縣|宜蘭縣|花蓮縣|臺東縣|澎湖縣|金門縣|連江縣|臺灣省)立?/g, '');
+
+    // 2. 排除括號內的型別或委託經營說明（保留如「戊山園」等專屬別名）
+    s = s.replace(/[\(（][^\)）]*(?:型|委託|經營管理)[\)）]/g, '');
+
+    // 3. 排除高重複的制式機構詞彙（由長到短比對，避免誤切核心名稱）
+    const boilerplatePattern = /(?:衛生福利部|市政府社會局|縣政府社會處|市政府委託|縣政府委託|政府委託|委託|經營管理|承辦|社會福利慈善事業基金會|社會福利慈善基金會|公益慈善事業基金會|社會福利基金會|慈善事業基金會|福利基金會|基金會|醫療財團法人|長照社團法人|財團法人|社團法人|附設|私立|公立|市立|縣立|老人長期照顧中心|老人長期照顧機構|老人長期照護中心|老人長期照護機構|長期照顧中心|長期照顧機構|長期照護中心|長期照護機構|社區老人安養護中心|社區老人養護中心|社區養護中心|老人安養護中心|老人安養中心|老人養護中心|老人養護之家|老人養護院|老人養護所|老人療養所|老人之家|安養中心|養護中心|養護之家|養護院|養護所|療養院|療養所|安老院|安老所|敬老院|老人|中心|之家|機構)/g;
+    s = s.replace(boilerplatePattern, '');
+
+    // 4. 去除殘留括號、數字與空白
+    s = s.replace(/[\(（\)）0-9０-９\s]/g, '');
+
+    // 防呆：若極端情況濾完變空，退回以原名稱（去數字與空白）比對
+    return s || normalizeSearchInput(name);
+}
+
+// 【新增】：地址搜尋專用常數與清理工具
+const BROAD_ADDRESS_SINGLE_CHARS = new Set(['路', '街', '巷', '里', '村', '段']);
+const CITY_PREFIX_REGEX = /^(?:臺北市|新北市|桃園市|臺中市|臺南市|高雄市|基隆市|新竹市|嘉義市|新竹縣|苗栗縣|彰化縣|南投縣|雲林縣|嘉義縣|屏東縣|宜蘭縣|花蓮縣|臺東縣|澎湖縣|金門縣|連江縣)(?:.{1,3}?[區鄉鎮市])?/;
+
+function toHalfWidthDigits(text) {
+    return text.replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
+}
+
+function stripAddressNoise(text) {
+    if (!text) return '';
+    let s = toHalfWidthDigits(text.replace(/台/g, '臺'));
+    // 移除「數字+巷／段」（保留無數字的命名巷段如：聖德巷、三林段）
+    s = s.replace(/\d+\s*[巷段]/g, '');
+    // 移除「中文數字+樓／層／鄰」（如：三樓、二層、十三鄰）
+    s = s.replace(/[一二三四五六七八九十]+\s*[樓層鄰]/g, '');
+    // 移除數字、純門牌／樓層字詞與常見地址符號、空白
+    s = s.replace(/[0-9號樓層Ff弄鄰之附\-－、,\.~～\(\)（）&＆\s]/g, '');
+    return s;
+}
+
+function getExactAddress(item) {
+    if (!item || !item.address || item.address === '無地址資料') return '';
+    let s = toHalfWidthDigits(item.address.replace(/台/g, '臺'));
+
+    // 方案 B：去除縣市與鄉鎮市區，保留原地址欄（含門牌與樓層供精準比對）
+    const region = `${item.city || ''}${item.district && item.district !== '未知區' ? item.district : ''}`;
+    if (region) s = s.replace(region, '');
+    if (item.city) s = s.replace(item.city, '');
+    if (item.district && item.district !== '未知區' && s.startsWith(item.district)) {
+        s = s.slice(item.district.length);
+    }
+
+    return s.replace(/\s+/g, '');
+}
+
+function getSearchableAddress(item) {
+    return stripAddressNoise(getExactAddress(item));
+}
+
+function normalizeExactAddressInput(text) {
+    if (!text) return '';
+    let s = toHalfWidthDigits(text.replace(/台/g, '臺')).replace(/\s+/g, '');
+    // 若使用者貼上含郵遞區號或縣市區的完整地址，自動去掉前綴方便精準比對
+    s = s.replace(/^\d{3,5}/, '').replace(CITY_PREFIX_REGEX, '');
+    return s;
+}
+
+function normalizeAddressFallbackInput(text) {
+    return stripAddressNoise(normalizeExactAddressInput(text));
+}
+
+function hasAddressDetail(text) {
+    if (!text) return false;
+    return /[0-9０-９號樓層Ff弄鄰之附]/.test(text) || /[一二三四五六七八九十]+[樓層鄰]/.test(text);
+}
 
 // 開啟彈窗
 function openCallModal(event, name, tel) {
@@ -29,6 +121,15 @@ function openGovLinksModal() {
 // 【任務一新增】：關閉政府連結彈窗
 function closeGovLinksModal() {
     document.getElementById('govLinksModal').classList.remove('active');
+}
+
+// 【新增】：開啟與關閉「圖式與照護類型說明」彈窗
+function openLegendModal() {
+    document.getElementById('legendModal').classList.add('active');
+}
+
+function closeLegendModal() {
+    document.getElementById('legendModal').classList.remove('active');
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -79,6 +180,23 @@ document.addEventListener('DOMContentLoaded', () => {
         if (e.target.id === 'govLinksModal') closeGovLinksModal();
     });
 
+    // 【新增】：綁定左上角「圖式說明」按鈕（電腦／手機皆點擊一次直接開啟）
+    const legendBtn = document.getElementById('legendBtn');
+    const closeLegendBtn = document.getElementById('closeLegendBtn');
+    const legendModal = document.getElementById('legendModal');
+
+    if (legendBtn) {
+        legendBtn.addEventListener('click', openLegendModal);
+    }
+    if (closeLegendBtn) {
+        closeLegendBtn.addEventListener('click', closeLegendModal);
+    }
+    if (legendModal) {
+        legendModal.addEventListener('click', (e) => {
+            if (e.target.id === 'legendModal') closeLegendModal();
+        });
+    }
+
     // 【緊急修復】：補回這兩行！呼叫初始化函數，並關閉 DOMContentLoaded 區塊
     initApp();
 });
@@ -88,7 +206,15 @@ async function initApp() {
         const response = await fetch('data.json');
         if (!response.ok) throw new Error('網路回應異常');
 
-        allNursingHomes = await response.json();
+        const rawData = await response.json();
+
+        // 預先為每筆機構建立精簡搜尋索引（不影響原本完整 name 與 address 顯示）
+        allNursingHomes = rawData.map(item => ({
+            ...item,
+            _searchName: getSearchableName(item.name),
+            _searchAddress: getSearchableAddress(item),
+            _exactAddress: getExactAddress(item)
+        }));
 
         // 新增：抓取第一筆資料的更新年月，顯示在標題旁 (項目二)
         if (allNursingHomes.length > 0 && allNursingHomes[0].update) {
@@ -98,7 +224,7 @@ async function initApp() {
         initCitySelect();
         setupEventListeners();
 
-        document.getElementById('resultsList').innerHTML = '<div class="status-msg">請選擇縣市開始查詢</div>';
+        document.getElementById('resultsList').innerHTML = '<div class="status-msg">請選擇縣市，或直接輸入關鍵字查詢</div>';
 
     } catch (error) {
         console.error('讀取資料失敗:', error);
@@ -172,43 +298,175 @@ function updateDistrictSelect(selectedCity) {
     districtSelect.disabled = false;
 }
 
+// 【修改】：統一畫面更新入口（整合名稱／地址防呆規則與搜尋範圍）
+function updateView() {
+    const citySelect = document.getElementById('citySelect');
+    const districtSelect = document.getElementById('districtSelect');
+    const searchInput = document.getElementById('searchInput');
+    const resultsList = document.getElementById('resultsList');
+    const paginationContainer = document.getElementById('paginationContainer');
+
+    const selectedCity = citySelect ? citySelect.value : '';
+    const selectedDistrict = districtSelect ? districtSelect.value : '';
+    const rawInput = searchInput ? searchInput.value.trim() : '';
+
+    if (rawInput.length > 0) {
+        if (searchMode === 'address') {
+            const addrFallbackKey = normalizeAddressFallbackInput(rawInput);
+
+            // 地址邊界 1：只輸入數字或純門牌／樓層字詞（如：123、號、3樓、5弄）
+            if (addrFallbackKey.length === 0) {
+                resultsList.innerHTML = '<div class="status-msg">地址搜尋會自動忽略數字與門牌／樓層字詞，請輸入路名或村里關鍵字</div>';
+                paginationContainer.innerHTML = '';
+                return;
+            }
+
+            // 地址邊界 2：僅輸入過廣單字（路、街、巷、里、村、段）須滿 2 字以上
+            if (addrFallbackKey.length === 1 && BROAD_ADDRESS_SINGLE_CHARS.has(addrFallbackKey)) {
+                resultsList.innerHTML = `<div class="status-msg">「${addrFallbackKey}」字詞範圍過廣，請輸入 2 個字以上（如：中正路、聖德巷、東里）</div>`;
+                paginationContainer.innerHTML = '';
+                return;
+            }
+        } else {
+            // 名稱邊界：只輸入數字（過濾後沒有剩餘文字）
+            if (normalizeSearchInput(rawInput).length === 0) {
+                resultsList.innerHTML = '<div class="status-msg">搜尋會自動忽略數字，請輸入文字關鍵字</div>';
+                paginationContainer.innerHTML = '';
+                return;
+            }
+        }
+
+        // 共用邊界：選擇「縣市範圍」但尚未選擇縣市
+        if (searchScope === 'city' && !selectedCity) {
+            resultsList.innerHTML = '<div class="status-msg">請先選擇上方縣市，或切換為「全臺範圍」搜尋</div>';
+            paginationContainer.innerHTML = '';
+            return;
+        }
+    } else if (!selectedCity) {
+        // 搜尋框為空且未選縣市時，顯示預設提示
+        resultsList.innerHTML = '<div class="status-msg">請選擇縣市，或直接輸入關鍵字查詢</div>';
+        paginationContainer.innerHTML = '';
+        return;
+    }
+
+    renderCards(selectedCity, selectedDistrict);
+}
+
 function setupEventListeners() {
     const citySelect = document.getElementById('citySelect');
     const districtSelect = document.getElementById('districtSelect');
     const resultsList = document.getElementById('resultsList');
+    const searchInput = document.getElementById('searchInput');
+    const clearSearchBtn = document.getElementById('clearSearchBtn');
+    const modeBtns = document.querySelectorAll('.search-mode-btn');
+    const scopeBtns = document.querySelectorAll('.search-scope-btn');
 
     citySelect.addEventListener('change', (e) => {
         const selectedCity = e.target.value;
         updateDistrictSelect(selectedCity);
 
-        if (selectedCity) {
-            currentPage = 1; // 【新增】這行
-            renderCards(selectedCity, "");
-        } else {
-            resultsList.innerHTML = '<div class="status-msg">請選擇縣市開始查詢</div>';
+        // 若搜尋中主動切換縣市，自動切至「縣市範圍」讓選單即時生效
+        if (selectedCity && searchKeyword.length > 0 && searchScope !== 'city') {
+            searchScope = 'city';
+            scopeBtns.forEach(b => b.classList.toggle('active', b.getAttribute('data-scope') === 'city'));
         }
+
+        currentPage = 1;
+        updateView();
     });
 
-    districtSelect.addEventListener('change', (e) => {
-        const selectedCity = citySelect.value;
-        const selectedDistrict = e.target.value;
-        if (selectedCity) {
-            currentPage = 1; // 【新增】這行
-            renderCards(selectedCity, selectedDistrict);
+    districtSelect.addEventListener('change', () => {
+        if (citySelect.value && searchKeyword.length > 0 && searchScope !== 'city') {
+            searchScope = 'city';
+            scopeBtns.forEach(b => b.classList.toggle('active', b.getAttribute('data-scope') === 'city'));
         }
+        currentPage = 1;
+        updateView();
+    });
+
+    // 【新增】：即時文字搜尋（輸入 1 字即觸發，相容中文組字）
+    if (searchInput) {
+        const handleSearchChange = () => {
+            const rawVal = searchInput.value;
+            if (clearSearchBtn) {
+                clearSearchBtn.style.display = rawVal.length > 0 ? 'inline-flex' : 'none';
+            }
+            searchKeyword = normalizeSearchInput(rawVal);
+            currentPage = 1;
+            updateView();
+        };
+
+        searchInput.addEventListener('compositionstart', () => {
+            isComposing = true;
+        });
+
+        searchInput.addEventListener('compositionend', () => {
+            isComposing = false;
+            handleSearchChange();
+        });
+
+        searchInput.addEventListener('input', () => {
+            if (!isComposing) {
+                handleSearchChange();
+            }
+        });
+    }
+
+    // 【新增】：清除搜尋按鈕
+    if (clearSearchBtn && searchInput) {
+        clearSearchBtn.addEventListener('click', () => {
+            searchInput.value = '';
+            searchKeyword = '';
+            clearSearchBtn.style.display = 'none';
+            currentPage = 1;
+            updateView();
+            searchInput.focus();
+        });
+    }
+
+    // 【新增】：切換搜尋目標（名稱／地址）
+    modeBtns.forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            modeBtns.forEach(b => b.classList.remove('active'));
+            e.currentTarget.classList.add('active');
+            searchMode = e.currentTarget.getAttribute('data-mode');
+
+            if (searchInput) {
+                searchInput.placeholder = searchMode === 'name'
+                    ? '輸入機構名稱關鍵字（如：宏安）...'
+                    : '輸入路名或村里關鍵字（不含縣市與數字，如：中正路）...';
+            }
+
+            if (searchInput && searchInput.value.trim().length > 0) {
+                currentPage = 1;
+                updateView();
+            }
+        });
+    });
+
+    // 【新增】：切換搜尋範圍（全臺範圍／縣市範圍）
+    scopeBtns.forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            scopeBtns.forEach(b => b.classList.remove('active'));
+            e.currentTarget.classList.add('active');
+            searchScope = e.currentTarget.getAttribute('data-scope');
+
+            if (searchInput && searchInput.value.trim().length > 0) {
+                currentPage = 1;
+                updateView();
+            }
+        });
     });
 
     const filterBtns = document.querySelectorAll('.type-btn');
     filterBtns.forEach(btn => {
         btn.addEventListener('click', (e) => {
             filterBtns.forEach(b => b.classList.remove('active'));
-            e.currentTarget.classList.add('active'); // 改成 e.currentTarget
-            currentType = e.currentTarget.getAttribute('data-type'); // 改成 e.currentTarget
+            e.currentTarget.classList.add('active');
+            currentType = e.currentTarget.getAttribute('data-type');
 
-            const city = citySelect.value;
-            if (city) 
-                currentPage = 1; // 【新增】這行
-                renderCards(city, districtSelect.value);
+            currentPage = 1;
+            updateView();
         });
     });
 
@@ -218,10 +476,8 @@ function setupEventListeners() {
             showAvailableOnly = !showAvailableOnly;
             e.currentTarget.classList.toggle('active', showAvailableOnly);
 
-            const city = citySelect.value;
-            if (city) 
-                currentPage = 1; // 【新增】這行
-                renderCards(city, districtSelect.value);
+            currentPage = 1;
+            updateView();
         });
     }
 
@@ -236,10 +492,15 @@ function setupEventListeners() {
 
 function renderCards(city, district) {
     const resultsList = document.getElementById('resultsList');
+    const searchInput = document.getElementById('searchInput');
+    const rawInput = searchInput ? searchInput.value.trim() : '';
+    const isSearching = rawInput.length > 0;
+    const useCityFilter = !isSearching || searchScope === 'city';
 
-    const filteredData = allNursingHomes.filter(item => {
-        const matchCity = item.city === city;
-        const matchDistrict = (district === "") ? true : (item.district === district);
+    // 1. 先套用縣市、行政區、營業狀態、類型與可入住條件
+    const baseFiltered = allNursingHomes.filter(item => {
+        const matchCity = useCityFilter ? (item.city === city) : true;
+        const matchDistrict = useCityFilter ? ((district === "") ? true : (item.district === district)) : true;
         const matchStatus = item.status === "營業中";
         const matchType = (currentType === '全部') || (item.types && item.types.includes(currentType));
         const matchAvailable = showAvailableOnly ? (item.available_beds > 0) : true;
@@ -247,16 +508,63 @@ function renderCards(city, district) {
         return matchCity && matchDistrict && matchStatus && matchType && matchAvailable;
     });
 
-    // =========================================
-    // 新增優化：項目三、公立機構優先權排序
-    // =========================================
-    filteredData.sort((a, b) => {
-        // 判斷該機構的 ownership 欄位是否包含「公」字
-        const aIsGov = (a.ownership && a.ownership.includes('公')) ? 1 : 0;
-        const bIsGov = (b.ownership && b.ownership.includes('公')) ? 1 : 0;
+    // 2. 再依搜尋模式篩選（地址模式：先精準門牌比對，查無再自動退回相似路名）
+    let filteredData = baseFiltered;
+    let fallbackNoticeText = '';
 
-        // 讓數值大的 (1，代表公立) 排在前面
-        return bIsGov - aIsGov;
+    if (isSearching) {
+        if (searchMode === 'name') {
+            const cleanNameKey = normalizeSearchInput(rawInput);
+            filteredData = baseFiltered.filter(item => (item._searchName || '').includes(cleanNameKey));
+        } else {
+            const exactInput = normalizeExactAddressInput(rawInput);
+            const fallbackInput = normalizeAddressFallbackInput(rawInput);
+            const needsExactTry = hasAddressDetail(rawInput);
+
+            if (needsExactTry) {
+                const exactMatches = baseFiltered.filter(item => (item._exactAddress || '').includes(exactInput));
+                if (exactMatches.length > 0) {
+                    filteredData = exactMatches;
+                } else {
+                    // 查無完全相同地址 -> 退回以路名／村里搜尋
+                    let usedKey = fallbackInput;
+                    let fallbackMatches = baseFiltered.filter(item => (item._searchAddress || '').includes(usedKey));
+
+                    // 若含「一段／二段...」仍查無結果，再嘗試去掉段數退回主路名（如：中正路二段 -> 中正路）
+                    if (fallbackMatches.length === 0) {
+                        const roadOnlyKey = usedKey.replace(/[一二三四五六七八九十]+段$/, '');
+                        if (roadOnlyKey && roadOnlyKey !== usedKey && roadOnlyKey.length >= 2) {
+                            const roadMatches = baseFiltered.filter(item => (item._searchAddress || '').includes(roadOnlyKey));
+                            if (roadMatches.length > 0) {
+                                usedKey = roadOnlyKey;
+                                fallbackMatches = roadMatches;
+                            }
+                        }
+                    }
+
+                    filteredData = fallbackMatches;
+                    if (fallbackMatches.length > 0) {
+                        fallbackNoticeText = `查無完全相符的地址，以下顯示「${usedKey}」相關機構`;
+                    }
+                }
+            } else {
+                filteredData = baseFiltered.filter(item => (item._searchAddress || '').includes(fallbackInput));
+            }
+        }
+    }
+
+    // =========================================
+    // 【修改】：三層優先權排序（公立最優先 -> 公設民營次之 -> 其餘機構）
+    // =========================================
+    const getOwnershipPriority = (ownership) => {
+        if (!ownership) return 0;
+        if (ownership.includes('公設民營') || ownership.includes('公辦民營')) return 1;
+        if (ownership.includes('公')) return 2;
+        return 0;
+    };
+
+    filteredData.sort((a, b) => {
+        return getOwnershipPriority(b.ownership) - getOwnershipPriority(a.ownership);
     });
 
     // =========================================
@@ -278,7 +586,15 @@ function renderCards(city, district) {
         return;
     }
 
-    resultsList.innerHTML = ''; 
+    resultsList.innerHTML = '';
+
+    // 查無精準地址而自動退回相似路名時，在列表最上方顯示提示
+    if (fallbackNoticeText) {
+        const noticeEl = document.createElement('div');
+        noticeEl.className = 'search-fallback-notice';
+        noticeEl.innerHTML = `<i class="fa-solid fa-circle-info"></i> ${fallbackNoticeText}`;
+        resultsList.appendChild(noticeEl);
+    }
 
     // 【修改】：把原本的 filteredData.forEach 改成 paginatedData.forEach
     paginatedData.forEach(item => {
@@ -288,13 +604,20 @@ function renderCards(city, district) {
 
         const ratingHtml = item.rating ? `<div class="rating-tag">評鑑：<span>${item.rating}</span></div>` : '';
 
-        // 1. 公私立徽章判斷邏輯
+        // 1. 五種機構屬性圓形徽章判斷邏輯（先比對細項再比對大類，並相容舊版「私立」）
         let badgeHtml = '';
         if (item.ownership) {
-            if (item.ownership.includes('公')) {
+            const own = item.ownership;
+            if (own.includes('公設民營') || own.includes('公辦民營')) {
+                badgeHtml = `<span class="ownership-badge badge-public-private">委</span>`;
+            } else if (own.includes('公')) {
                 badgeHtml = `<span class="ownership-badge badge-gov">公</span>`;
-            } else if (item.ownership.includes('私')) {
+            } else if (own.includes('免辦') || own.includes('私')) {
                 badgeHtml = `<span class="ownership-badge badge-private">私</span>`;
+            } else if (own.includes('附設')) {
+                badgeHtml = `<span class="ownership-badge badge-affiliated">附</span>`;
+            } else if (own.includes('財團法人')) {
+                badgeHtml = `<span class="ownership-badge badge-foundation">財</span>`;
             }
         }
 
@@ -347,8 +670,11 @@ function renderCards(city, district) {
         const searchKw = encodeURIComponent(searchQuery);
         const violationBtn = `<a href="https://www.google.com/search?q=${searchKw}" class="mini-alert-btn" target="_blank"><i class="fa-solid fa-magnifying-glass"></i> 查詢</a>`;
 
-        // 3. 標準化 Google Map 導航網址
-        const mapSearch = encodeURIComponent(item.city + item.district + item.address);
+        // 3. 標準化 Google Map 導航網址（若 address 已含縣市則不重複拼接，同時相容舊版）
+        const fullMapAddress = (item.address && item.address !== '無地址資料' && item.city && item.address.includes(item.city))
+            ? item.address
+            : `${item.city || ''}${item.district && item.district !== '未知區' ? item.district : ''}${item.address || ''}`;
+        const mapSearch = encodeURIComponent(fullMapAddress);
         const googleMapUrl = `https://www.google.com/maps/search/?api=1&query=${mapSearch}`;
 
         // 4. 備註警示邏輯 (如果有備註，啟動卡片變色與紅字提示)
