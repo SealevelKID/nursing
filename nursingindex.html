@@ -14,6 +14,11 @@
     <header class="app-header">
         <!-- 新增 title-wrapper 將標題與時間標籤包在一起 -->
         <div class="title-wrapper">
+            <!-- 【新增】：左上角圖式說明按鈕 -->
+            <button id="legendBtn" class="legend-icon-btn" type="button">
+                💡 <span class="text-long">圖式說明</span><span class="text-short">說明</span>
+            </button>
+
             <h1><i class="fa-solid fa-house-medical"></i> 全臺養護之家</h1>
             <span id="globalUpdateTime" class="time-badge"></span>
             
@@ -31,6 +36,31 @@
             <select id="districtSelect" class="main-select" disabled>
                 <option value="">請先選擇縣市</option>
             </select>
+        </div>
+
+        <!-- 【新增】：文字搜尋與範圍切換區塊 -->
+        <div class="search-container">
+            <div class="search-input-wrap">
+                <i class="fa-solid fa-magnifying-glass search-icon"></i>
+                <input type="text" id="searchInput" class="search-input" placeholder="輸入機構名稱關鍵字（如：仁愛）..." autocomplete="off">
+                <button type="button" id="clearSearchBtn" class="clear-search-btn" aria-label="清除搜尋" style="display: none;">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="search-options">
+                <div class="search-option-group">
+                    <button type="button" class="search-opt-btn search-mode-btn active" data-mode="name">名稱</button>
+                    <button type="button" class="search-opt-btn search-mode-btn" data-mode="address">地址</button>
+                </div>
+
+                <span class="search-divider">|</span>
+
+                <div class="search-option-group">
+                    <button type="button" class="search-opt-btn search-scope-btn active" data-scope="all">全臺範圍</button>
+                    <button type="button" class="search-opt-btn search-scope-btn" data-scope="city">縣市範圍</button>
+                </div>
+            </div>
         </div>
 
         <div class="bed-type-filters" id="typeFilters">
@@ -51,6 +81,9 @@
                 </button>
                 <button class="filter-btn type-btn" data-type="養護">
                     <span class="text-long">養護</span><span class="text-short">養</span>
+                </button>
+                <button class="filter-btn type-btn" data-type="管路">
+                    <span class="text-long">管路</span><span class="text-short">管</span>
                 </button>
                 <button class="filter-btn type-btn" data-type="長照">
                     <span class="text-long">長照</span><span class="text-short">長</span>
@@ -90,6 +123,68 @@
                 </a>
             </div>
             <button id="closeGovLinksBtn" class="modal-btn cancel-btn" style="width: 100%;">關閉</button>
+        </div>
+    </div>
+
+    <!-- 【新增】：圖式與照護類型說明彈窗 -->
+    <div id="legendModal" class="modal-overlay">
+        <div class="modal-content legend-modal-content">
+            <button id="closeLegendBtn" class="modal-close-x" type="button" aria-label="關閉">✕</button>
+            <h3 class="legend-title">💡 圖式與照護類型說明</h3>
+
+            <div class="legend-body">
+                <div class="legend-section">
+                    <h4 class="legend-subtitle">🏷️ 機構屬性圖式</h4>
+                    <ul class="legend-list">
+                        <li>
+                            <span class="ownership-badge badge-gov legend-badge">公</span>
+                            <span><strong>公立</strong>：政府設立並直接經營，收費較平價。</span>
+                        </li>
+                        <li>
+                            <span class="ownership-badge badge-public-private legend-badge">委</span>
+                            <span><strong>公設民營</strong>：政府提供場地、委託民間專業團隊經營。</span>
+                        </li>
+                        <li>
+                            <span class="ownership-badge badge-foundation legend-badge">財</span>
+                            <span><strong>財團法人</strong>：非營利法人獨立設立，多為 50 床以上機構。</span>
+                        </li>
+                        <li>
+                            <span class="ownership-badge badge-affiliated legend-badge">附</span>
+                            <span><strong>財團法人附設</strong>：由基金會、宗教或醫療法人附設經營。</span>
+                        </li>
+                        <li>
+                            <span class="ownership-badge badge-private legend-badge">私</span>
+                            <span><strong>免辦財團法人</strong>：49 床以下小型私人機構，遍布社區彈性高。</span>
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="legend-section">
+                    <h4 class="legend-subtitle">🛏️ 照護類型標籤</h4>
+                    <ul class="legend-list">
+                        <li>
+                            <span class="tag legend-tag">安養</span>
+                            <span><strong>安養</strong>：適合生活可自理，僅需日常起居與餐食照料者。</span>
+                        </li>
+                        <li>
+                            <span class="tag legend-tag">養護</span>
+                            <span><strong>一般養護</strong>：適合生活無法自理、需日常照料，但<strong>無醫療管路</strong>者。</span>
+                        </li>
+                        <li>
+                            <span class="tag legend-tag">管路</span>
+                            <span><strong>管路養護</strong>：除日常照顧外，另提供<strong>鼻胃管、導尿管</strong>等專業護理。</span>
+                        </li>
+                        <li>
+                            <span class="tag legend-tag">長照</span>
+                            <span><strong>長期照護</strong>：適合重度失能或有氣切等較高醫療照護需求者。</span>
+                        </li>
+                        <li>
+                            <span class="tag legend-tag">失智</span>
+                            <span><strong>失智照顧</strong>：專為失智長輩規劃的防走失與認知照護空間。</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
         </div>
     </div>
 
