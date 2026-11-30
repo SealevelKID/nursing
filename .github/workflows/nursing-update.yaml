@@ -1,15 +1,20 @@
 name: Nursing Data Auto Update
 
 on:
-  # 觸發條件 1：當你手動上傳或更新 Excel 檔案時，自動觸發清洗
+  # 觸發條件 1：更新 Excel、清洗腳本、資料庫或網頁檔時自動觸發
   push:
     paths:
       - '*.xls'
       - '*.xlsx'
-  # 觸發條件 2：每年年中與年末的排程 (中午 12:00 TW -> 04:00 UTC)
+      - 'process.py'
+      - 'data.json'
+      - '*.html'
+      - '*.css'
+      - '*.js'
+  # 觸發條件 2：每年 2/15 與 8/15 定期提醒 (台灣時間早上 08:00 -> UTC 00:00)
   schedule:
-    - cron: '0 4 1 7 *'   # 每年 7月1日 觸發
-    - cron: '0 4 31 12 *' # 每年 12月31日 觸發
+    - cron: '0 0 15 2 *'  # 每年 2月15日 08:00 (TW) 觸發提醒
+    - cron: '0 0 15 8 *'  # 每年 8月15日 08:00 (TW) 觸發提醒
   # 觸發條件 3：允許在 GitHub 網頁上手動點擊執行
   workflow_dispatch:
 
@@ -34,23 +39,64 @@ jobs:
 
     steps:
       - name: 檢出儲存庫代碼
+        if: github.event_name != 'schedule'
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: 判斷本次執行模式
+        id: mode
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            echo "run_python=false" >> $GITHUB_OUTPUT
+            echo "run_deploy=false" >> $GITHUB_OUTPUT
+            echo "is_reminder=true" >> $GITHUB_OUTPUT
+            echo "📢 模式：定期提醒（僅發送 Telegram 通知）"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "run_python=true" >> $GITHUB_OUTPUT
+            echo "run_deploy=true" >> $GITHUB_OUTPUT
+            echo "is_reminder=false" >> $GITHUB_OUTPUT
+            echo "🔧 模式：手動執行（完整清洗＋部署＋通知）"
+          else
+            BEFORE="${{ github.event.before }}"
+            if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+              CHANGED_FILES="process.py"
+            else
+              CHANGED_FILES=$(git -c core.quotepath=false diff --name-only "$BEFORE" "${{ github.sha }}")
+            fi
+            echo "異動檔案清單："
+            echo "$CHANGED_FILES"
+
+            if echo "$CHANGED_FILES" | grep -qiE '\.(xls|xlsx)$|^process\.py$'; then
+              echo "run_python=true" >> $GITHUB_OUTPUT
+              echo "🏥 模式：偵測到 Excel 或 process.py 變動（完整清洗＋部署＋通知）"
+            else
+              echo "run_python=false" >> $GITHUB_OUTPUT
+              echo "⚡ 模式：僅網頁／靜態檔更新（跳過清洗，快速部署且靜音）"
+            fi
+            echo "run_deploy=true" >> $GITHUB_OUTPUT
+            echo "is_reminder=false" >> $GITHUB_OUTPUT
+          fi
 
       - name: 設定 Python 環境
+        if: steps.mode.outputs.run_python == 'true'
         uses: actions/setup-python@v6
         with:
           python-version: '3.10'
 
       - name: 安裝相依套件 (Pandas 與 Openpyxl)
+        if: steps.mode.outputs.run_python == 'true'
         run: |
           python -m pip install --upgrade pip
           pip install pandas openpyxl
 
       - name: 執行資料清洗與 JSON 生成
+        if: steps.mode.outputs.run_python == 'true'
         run: |
           python process.py
 
       - name: 自動提交更新資料
+        if: steps.mode.outputs.run_python == 'true'
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
@@ -63,6 +109,7 @@ jobs:
           fi
 
       - name: 部署至 GitHub Pages (自動更新網頁)
+        if: steps.mode.outputs.run_deploy == 'true'
         uses: actions/upload-pages-artifact@v5
         with:
           path: '.'
@@ -70,11 +117,20 @@ jobs:
       # 🟢 修正：在這裡加上 id: deployment
       - name: 發布部署
         id: deployment
+        if: steps.mode.outputs.run_deploy == 'true'
         uses: actions/deploy-pages@v5
 
-      # —— 以下 Telegram 通知保持原樣 ——
+      # —— Telegram 通知分流：定期提醒 / 資料清洗成功（僅改網頁時靜音） ——
+      - name: 發送 Telegram 定期提醒通知
+        if: success() && steps.mode.outputs.is_reminder == 'true'
+        run: |
+          MSG="📢 【長照機構查詢網】定期更新提醒！%0A%0A請前往衛福部社家署官網查看是否已釋出最新全國老人福利機構名冊：%0A👉 https://www.sfaa.gov.tw/sfaa/list/detail/5fW/5pe"
+          curl -s -X POST "https://api.telegram.org/bot${{ env.TELEGRAM_BOT_TOKEN }}/sendMessage" \
+            -d chat_id="${{ env.TELEGRAM_CHAT_ID }}" \
+            -d text="${MSG}"
+
       - name: 發送 Telegram 成功通知
-        if: success()
+        if: success() && steps.mode.outputs.run_python == 'true'
         run: |
           curl -s -X POST https://api.telegram.org/bot${{ env.TELEGRAM_BOT_TOKEN }}/sendMessage \
           -d chat_id=${{ env.TELEGRAM_CHAT_ID }} \
